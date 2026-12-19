@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"go.opentelemetry.io/otel"
 )
 
 func TestResolveSubfolderRejectsTraversal(t *testing.T) {
@@ -56,7 +54,7 @@ func TestSearchHandlerSecurityAndOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := newSearchHandler(base, otel.Tracer("test"), nil)
+	handler := newSearchHandler(base, nil)
 
 	t.Run("valid query escapes html and preserves percent", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/?f=bikol&q=hello", nil)

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -9,7 +8,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strings"
 	"time"
@@ -17,8 +15,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/trace"
 )
 
 // resolveSubfolder validates that subfolder is a single directory name inside baseDir
@@ -47,10 +43,7 @@ func resolveSubfolder(baseDir, subfolder string) (string, error) {
 	return absTarget, nil
 }
 
-func searchFile(ctx context.Context, tracer trace.Tracer, fullPath, fileName, query string) (int, []string, bool, error) {
-	_, fileSpan := tracer.Start(ctx, "search"+fileName)
-	defer fileSpan.End()
-
+func searchFile(fullPath, query string) (int, []string, bool, error) {
 	contents, err := os.Open(fullPath)
 	if err != nil {
 		return 0, nil, false, err
@@ -73,14 +66,11 @@ func searchFile(ctx context.Context, tracer trace.Tracer, fullPath, fileName, qu
 	return rank, outputs, true, nil
 }
 
-func newSearchHandler(folder string, tracer trace.Tracer, opsProcessed prometheus.Counter) http.HandlerFunc {
+func newSearchHandler(folder string, opsProcessed prometheus.Counter) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if opsProcessed != nil {
 			opsProcessed.Inc()
 		}
-
-		reqCtx, span := tracer.Start(r.Context(), "request")
-		defer span.End()
 
 		subfolder := r.URL.Query().Get("f")
 		query := r.URL.Query().Get("q")
@@ -112,7 +102,7 @@ func newSearchHandler(folder string, tracer trace.Tracer, opsProcessed prometheu
 			}
 
 			fullPath := filepath.Join(queryFolder, file.Name())
-			rank, outputs, found, err := searchFile(reqCtx, tracer, fullPath, file.Name(), query)
+			rank, outputs, found, err := searchFile(fullPath, query)
 			if err != nil {
 				log.Println("Error opening file:", err)
 				http.Error(w, "failed to read source file", http.StatusInternalServerError)
@@ -159,20 +149,6 @@ func newSearchHandler(folder string, tracer trace.Tracer, opsProcessed prometheu
 func main() {
 	log.Println("Starting")
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-
-	// Set up OpenTelemetry.
-	otelShutdown, err := setupOTelSDK(ctx)
-	if err != nil {
-		return
-	}
-
-	// Handle shutdown properly so nothing leaks.
-	defer func() {
-		err = errors.Join(err, otelShutdown(context.Background()))
-	}()
-
 	var port int
 	var folder string
 
@@ -194,10 +170,9 @@ func main() {
 		Help: "The total number of processed queries",
 	})
 
-	tracer := otel.Tracer("epub_search")
 	mux := http.NewServeMux()
 	mux.Handle("/metrics", promhttp.Handler())
-	mux.HandleFunc("/", newSearchHandler(folder, tracer, opsProcessed))
+	mux.HandleFunc("/", newSearchHandler(folder, opsProcessed))
 
 	server := &http.Server{
 		Addr:              fmt.Sprintf(":%d", port),
