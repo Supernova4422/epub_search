@@ -1,6 +1,6 @@
 module epub_search
 
-go 1.26.0
+go 1.27.5
 
 require (
 	github.com/PuerkitoBio/goquery v1.6.1
@@ -16,7 +16,7 @@ require (
 	github.com/prometheus/client_model v0.6.2 // indirect
 	github.com/prometheus/common v0.65.0 // indirect
 	github.com/prometheus/procfs v0.16.1 // indirect
-	golang.org/x/net v0.63.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 	google.golang.org/protobuf v1.36.6 // indirect
 )
